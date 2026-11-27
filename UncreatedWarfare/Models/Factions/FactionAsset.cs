@@ -1,7 +1,9 @@
-﻿using System.ComponentModel.DataAnnotations;
+﻿using System.ComponentModel;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using System.Text.Json.Serialization;
 using Uncreated.Warfare.Models.Assets;
+using Uncreated.Warfare.Models.Seasons;
 using Uncreated.Warfare.Teams;
 
 namespace Uncreated.Warfare.Models.Factions;
@@ -29,4 +31,10 @@ public class FactionAsset
 
     [MaxLength(32), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? VariantKey { get; set; }
+
+    [Column("Map")]
+    [ForeignKey(nameof(Map))]
+    [DefaultValue(null)]
+    public int? MapId { get; set; }
+    public MapData? Map { get; set; }
 }

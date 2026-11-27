@@ -1,13 +1,9 @@
-using System;
 using System.Globalization;
-using System.Linq;
 using System.Text.Json.Serialization;
 using Uncreated.Warfare.Configuration;
-using Uncreated.Warfare.Models.Assets;
 using Uncreated.Warfare.Models.Factions;
 using Uncreated.Warfare.Models.Localization;
 using Uncreated.Warfare.Translations;
-using Uncreated.Warfare.Translations.Languages;
 using Uncreated.Warfare.Translations.Util;
 using Uncreated.Warfare.Translations.ValueFormatters;
 using Uncreated.Warfare.Util;
@@ -171,7 +167,7 @@ public class FactionInfo : ICloneable, ITranslationArgument, IEquatable<FactionI
         KitPrefix = kitPrefix;
     }
 
-    public FactionInfo(Faction model)
+    public FactionInfo(Faction model, int? mapId)
     {
         using IDisposable? profiler = ProfilerUtil.Profile();
 
@@ -198,7 +194,7 @@ public class FactionInfo : ICloneable, ITranslationArgument, IEquatable<FactionI
         ShortNameTranslations = new TranslationList(4);
         AbbreviationTranslations = new TranslationList(4);
 
-        ApplyAssets(model);
+        ApplyAssets(model, mapId);
         ApplyTranslations(model);
     }
 
@@ -228,272 +224,6 @@ public class FactionInfo : ICloneable, ITranslationArgument, IEquatable<FactionI
         MapTackFlag = model.MapTackFlag;
     }
 
-    internal Faction CreateModel(ICachableLanguageDataStore languageDataStore)
-    {
-        using IDisposable? profiler = ProfilerUtil.Profile();
-
-        Faction faction = new Faction
-        {
-            Key = PrimaryKey,
-            InternalName = FactionId,
-            Name = Name,
-            ShortName = ShortName,
-            Abbreviation = Abbreviation,
-            HexColor = HexStringHelper.FormatHexColor(Color),
-            UnarmedKitId = UnarmedKit,
-            FlagImageUrl = FlagImageURL,
-            Emoji = Emoji,
-            KitPrefix = KitPrefix,
-            SpriteIndex = TMProSpriteIndex,
-            Translations = new List<FactionLocalization>(Math.Max(NameTranslations?.Count ?? 0, Math.Max(ShortNameTranslations?.Count ?? 0, AbbreviationTranslations?.Count ?? 0))),
-            Assets = new List<FactionAsset>(8)
-        };
-
-        if (NameTranslations != null)
-        {
-            foreach (KeyValuePair<string, string> kvp in NameTranslations)
-            {
-                FactionLocalization? loc = faction.Translations.FirstOrDefault(x => x.Language.Code.Equals(kvp.Key, StringComparison.Ordinal));
-                if (languageDataStore.GetInfoCached(kvp.Key) is not { Key: not 0 } lang)
-                    continue;
-                if (loc == null)
-                {
-                    loc = new FactionLocalization
-                    {
-                        Name = kvp.Value,
-                        Faction = faction,
-                        FactionId = faction.Key,
-                        LanguageId = lang.Key,
-                        Language = lang
-                    };
-                    faction.Translations.Add(loc);
-                }
-                else loc.Name = kvp.Value;
-            }
-        }
-        if (ShortNameTranslations != null)
-        {
-            foreach (KeyValuePair<string, string> kvp in ShortNameTranslations)
-            {
-                FactionLocalization? loc = faction.Translations.FirstOrDefault(x => x.Language.Code.Equals(kvp.Key, StringComparison.Ordinal));
-                if (languageDataStore.GetInfoCached(kvp.Key) is not { Key: not 0 } lang)
-                    continue;
-                if (loc == null)
-                {
-                    loc = new FactionLocalization
-                    {
-                        ShortName = kvp.Value,
-                        Faction = faction,
-                        FactionId = faction.Key,
-                        LanguageId = lang.Key,
-                        Language = lang
-                    };
-                    faction.Translations.Add(loc);
-                }
-                else loc.ShortName = kvp.Value;
-            }
-        }
-        if (AbbreviationTranslations != null)
-        {
-            foreach (KeyValuePair<string, string> kvp in AbbreviationTranslations)
-            {
-                FactionLocalization? loc = faction.Translations.FirstOrDefault(x => x.Language.Code.Equals(kvp.Key, StringComparison.Ordinal));
-                if (languageDataStore.GetInfoCached(kvp.Key) is not { Key: not 0 } lang)
-                    continue;
-                if (loc == null)
-                {
-                    loc = new FactionLocalization
-                    {
-                        Abbreviation = kvp.Value,
-                        Faction = faction,
-                        FactionId = faction.Key,
-                        LanguageId = lang.Key,
-                        Language = lang
-                    };
-                    faction.Translations.Add(loc);
-                }
-                else loc.Abbreviation = kvp.Value;
-            }
-        }
-
-        foreach (FactionLocalization loc in faction.Translations)
-            loc.Language = null!;
-
-        if (Ammo is not null)
-        {
-            faction.Assets.Add(new FactionAsset
-            {
-                Asset = UnturnedAssetReference.FromAssetLink(Ammo),
-                Faction = faction,
-                FactionId = faction.Key,
-                Redirect = RedirectType.AmmoSupply
-            });
-        }
-        if (Build is not null)
-        {
-            faction.Assets.Add(new FactionAsset
-            {
-                Asset = UnturnedAssetReference.FromAssetLink(Build),
-                Faction = faction,
-                FactionId = faction.Key,
-                Redirect = RedirectType.BuildSupply
-            });
-        }
-        if (RallyPoint is not null)
-        {
-            faction.Assets.Add(new FactionAsset
-            {
-                Asset = UnturnedAssetReference.FromAssetLink(RallyPoint),
-                Faction = faction,
-                FactionId = faction.Key,
-                Redirect = RedirectType.RallyPoint
-            });
-        }
-        if (FOBRadio is not null)
-        {
-            faction.Assets.Add(new FactionAsset
-            {
-                Asset = UnturnedAssetReference.FromAssetLink(FOBRadio),
-                Faction = faction,
-                FactionId = faction.Key,
-#pragma warning disable CS0618 // Type or member is obsolete
-                Redirect = RedirectType.Radio
-#pragma warning restore CS0618
-            });
-        }
-        if (MapTackFlag is not null)
-        {
-            faction.Assets.Add(new FactionAsset
-            {
-                Asset = UnturnedAssetReference.FromAssetLink(MapTackFlag),
-                Faction = faction,
-                FactionId = faction.Key,
-                Redirect = RedirectType.MapTackFlag
-            });
-        }
-        if (Backpacks != null)
-        {
-            foreach (KeyValuePair<string, IAssetLink<ItemBackpackAsset>> backpack in Backpacks)
-            {
-                if (faction.Assets.Any(x => x.Redirect == RedirectType.Backpack && string.Equals(backpack.Key, x.VariantKey, StringComparison.InvariantCultureIgnoreCase)))
-                    continue;
-
-                faction.Assets.Add(new FactionAsset
-                {
-                    Asset = UnturnedAssetReference.FromAssetLink(backpack.Value),
-                    Faction = faction,
-                    FactionId = faction.Key,
-                    Redirect = RedirectType.Backpack,
-                    VariantKey = backpack.Key.Length == 0 ? null : backpack.Key
-                });
-            }
-        }
-        if (Shirts != null)
-        {
-            foreach (KeyValuePair<string, IAssetLink<ItemShirtAsset>> shirt in Shirts)
-            {
-                if (faction.Assets.Any(x => x.Redirect == RedirectType.Shirt && string.Equals(shirt.Key, x.VariantKey, StringComparison.InvariantCultureIgnoreCase)))
-                    continue;
-
-                faction.Assets.Add(new FactionAsset
-                {
-                    Asset = UnturnedAssetReference.FromAssetLink(shirt.Value),
-                    Faction = faction,
-                    FactionId = faction.Key,
-                    Redirect = RedirectType.Shirt,
-                    VariantKey = shirt.Key.Length == 0 ? null : shirt.Key
-                });
-            }
-        }
-        if (Pants != null)
-        {
-            foreach (KeyValuePair<string, IAssetLink<ItemPantsAsset>> pants in Pants)
-            {
-                if (faction.Assets.Any(x => x.Redirect == RedirectType.Pants && string.Equals(pants.Key, x.VariantKey, StringComparison.InvariantCultureIgnoreCase)))
-                    continue;
-
-                faction.Assets.Add(new FactionAsset
-                {
-                    Asset = UnturnedAssetReference.FromAssetLink(pants.Value),
-                    Faction = faction,
-                    FactionId = faction.Key,
-                    Redirect = RedirectType.Pants,
-                    VariantKey = pants.Key.Length == 0 ? null : pants.Key
-                });
-            }
-        }
-        if (Vests != null)
-        {
-            foreach (KeyValuePair<string, IAssetLink<ItemVestAsset>> vest in Vests)
-            {
-                if (faction.Assets.Any(x => x.Redirect == RedirectType.Vest && string.Equals(vest.Key, x.VariantKey, StringComparison.InvariantCultureIgnoreCase)))
-                    continue;
-
-                faction.Assets.Add(new FactionAsset
-                {
-                    Asset = UnturnedAssetReference.FromAssetLink(vest.Value),
-                    Faction = faction,
-                    FactionId = faction.Key,
-                    Redirect = RedirectType.Vest,
-                    VariantKey = vest.Key.Length == 0 ? null : vest.Key
-                });
-            }
-        }
-        if (Hats != null)
-        {
-            foreach (KeyValuePair<string, IAssetLink<ItemHatAsset>> hat in Hats)
-            {
-                if (faction.Assets.Any(x => x.Redirect == RedirectType.Hat && string.Equals(hat.Key, x.VariantKey, StringComparison.InvariantCultureIgnoreCase)))
-                    continue;
-
-                faction.Assets.Add(new FactionAsset
-                {
-                    Asset = UnturnedAssetReference.FromAssetLink(hat.Value),
-                    Faction = faction,
-                    FactionId = faction.Key,
-                    Redirect = RedirectType.Hat,
-                    VariantKey = hat.Key.Length == 0 ? null : hat.Key
-                });
-            }
-        }
-        if (Glasses != null)
-        {
-            foreach (KeyValuePair<string, IAssetLink<ItemGlassesAsset>> glasses in Glasses)
-            {
-                if (faction.Assets.Any(x => x.Redirect == RedirectType.Glasses && string.Equals(glasses.Key, x.VariantKey, StringComparison.InvariantCultureIgnoreCase)))
-                    continue;
-
-                faction.Assets.Add(new FactionAsset
-                {
-                    Asset = UnturnedAssetReference.FromAssetLink(glasses.Value),
-                    Faction = faction,
-                    FactionId = faction.Key,
-                    Redirect = RedirectType.Glasses,
-                    VariantKey = glasses.Key.Length == 0 ? null : glasses.Key
-                });
-            }
-        }
-        if (Masks != null)
-        {
-            foreach (KeyValuePair<string, IAssetLink<ItemMaskAsset>> mask in Masks)
-            {
-                if (faction.Assets.Any(x => x.Redirect == RedirectType.Mask && string.Equals(mask.Key, x.VariantKey, StringComparison.InvariantCultureIgnoreCase)))
-                    continue;
-
-                faction.Assets.Add(new FactionAsset
-                {
-                    Asset = UnturnedAssetReference.FromAssetLink(mask.Value),
-                    Faction = faction,
-                    FactionId = faction.Key,
-                    Redirect = RedirectType.Mask,
-                    VariantKey = mask.Key.Length == 0 ? null : mask.Key
-                });
-            }
-        }
-
-        return faction;
-    }
-
     public void ApplyTranslations(Faction model)
     {
         NameTranslations.Clear();
@@ -516,7 +246,7 @@ public class FactionInfo : ICloneable, ITranslationArgument, IEquatable<FactionI
         }
     }
 
-    public void ApplyAssets(Faction model)
+    public void ApplyAssets(Faction model, int? mapId)
     {
         Backpacks.Clear();
         Shirts.Clear();
@@ -536,17 +266,33 @@ public class FactionInfo : ICloneable, ITranslationArgument, IEquatable<FactionI
             return;
         }
 
-        Ammo        = FindAsset(model, RedirectType.AmmoSupply)  ?.Asset.GetAssetLink<ItemAsset>();
-        Build       = FindAsset(model, RedirectType.BuildSupply) ?.Asset.GetAssetLink<ItemAsset>();
-        RallyPoint  = FindAsset(model, RedirectType.RallyPoint)  ?.Asset.GetAssetLink<ItemBarricadeAsset>();
+        Ammo        = FindAsset(model, mapId, RedirectType.AmmoSupply)  ?.Asset.GetAssetLink<ItemAsset>();
+        Build       = FindAsset(model, mapId, RedirectType.BuildSupply) ?.Asset.GetAssetLink<ItemAsset>();
+        RallyPoint  = FindAsset(model, mapId, RedirectType.RallyPoint)  ?.Asset.GetAssetLink<ItemBarricadeAsset>();
 #pragma warning disable CS0618 // Type or member is obsolete
-        FOBRadio    = FindAsset(model, RedirectType.Radio)       ?.Asset.GetAssetLink<ItemBarricadeAsset>();
+        FOBRadio    = FindAsset(model, mapId, RedirectType.Radio)       ?.Asset.GetAssetLink<ItemBarricadeAsset>();
 #pragma warning restore CS0618
-        MapTackFlag = FindAsset(model, RedirectType.MapTackFlag) ?.Asset.GetAssetLink<ItemPlaceableAsset>();
+        MapTackFlag = FindAsset(model, mapId, RedirectType.MapTackFlag) ?.Asset.GetAssetLink<ItemPlaceableAsset>();
+
+        bool[] clothingHasCorrectMap = new bool[7];
 
         foreach (FactionAsset asset in model.Assets)
         {
             string key = asset.VariantKey ?? string.Empty;
+            int index = (int)asset.Redirect;
+            if (index >= clothingHasCorrectMap.Length)
+                continue;
+
+            if (asset.MapId.HasValue)
+            {
+                if (!mapId.HasValue || mapId.Value != asset.MapId.Value)
+                    continue;
+
+                clothingHasCorrectMap[index] = true;
+            }
+            else if (clothingHasCorrectMap[index])
+                continue;
+                
             switch (asset.Redirect)
             {
                 case RedirectType.Backpack:
@@ -580,9 +326,29 @@ public class FactionInfo : ICloneable, ITranslationArgument, IEquatable<FactionI
         }
     }
 
-    private static FactionAsset? FindAsset(Faction factionInfo, RedirectType redirect)
+    private static FactionAsset? FindAsset(Faction factionInfo, int? mapId, RedirectType redirect)
     {
-        return factionInfo.Assets?.FirstOrDefault(x => x.Redirect == redirect);
+        if (factionInfo.Assets == null)
+            return null;
+
+        FactionAsset? noMap = null;
+        foreach (FactionAsset asset in factionInfo.Assets)
+        {
+            if (asset.Redirect != redirect)
+                continue;
+            
+            if (asset.MapId.HasValue)
+            {
+                if (!mapId.HasValue || mapId.Value != asset.MapId.Value)
+                    continue;
+
+                return asset;
+            }
+
+            noMap ??= asset;
+        }
+
+        return noMap;
     }
 
     /// <inheritdoc />

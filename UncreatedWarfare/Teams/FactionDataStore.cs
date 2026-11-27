@@ -3,6 +3,8 @@ using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Immutable;
 using System.Linq;
 using Uncreated.Warfare.Database.Abstractions;
+using Uncreated.Warfare.Events.Models;
+using Uncreated.Warfare.Maps;
 using Uncreated.Warfare.Models.Factions;
 using Uncreated.Warfare.Services;
 
@@ -112,7 +114,7 @@ public static class FactionDataStoreExtensions
     }
 }
 
-public class FactionDataStore : IFactionDataStore, IHostedService
+public class FactionDataStore : IFactionDataStore, IHostedService, IEarlyLevelHostedService
 {
     private readonly IServiceProvider _serviceProvider;
     public ImmutableArray<FactionInfo> Factions { get; private set; } = ImmutableArray<FactionInfo>.Empty;
@@ -127,6 +129,10 @@ public class FactionDataStore : IFactionDataStore, IHostedService
         await using AsyncServiceScope scope = _serviceProvider.CreateAsyncScope();
         IFactionDbContext dbContext = scope.ServiceProvider.GetRequiredService<IFactionDbContext>();
 
+        MapScheduler? mapScheduler = scope.ServiceProvider.GetService<MapScheduler>();
+
+        int? mapId = mapScheduler?.Current?.Id;
+
         List<Faction> dbModels = await dbContext.Factions
             .Include(faction => faction.Assets)
             .Include(faction => faction.Translations)
@@ -136,7 +142,7 @@ public class FactionDataStore : IFactionDataStore, IHostedService
         List<FactionInfo> factions = new List<FactionInfo>(dbModels.Count);
         for (int i = 0; i < dbModels.Count; ++i)
         {
-            FactionInfo newInfo = new FactionInfo(dbModels[i]);
+            FactionInfo newInfo = new FactionInfo(dbModels[i], mapId);
 
             FactionInfo? existingFaction = Factions.FirstOrDefault(x => x.PrimaryKey == newInfo.PrimaryKey);
             if (existingFaction != null)
@@ -161,5 +167,10 @@ public class FactionDataStore : IFactionDataStore, IHostedService
     UniTask IHostedService.StopAsync(CancellationToken token)
     {
         return UniTask.CompletedTask;
+    }
+
+    UniTask IEarlyLevelHostedService.EarlyLoadLevelAsync(CancellationToken token)
+    {
+        return ReloadCache(token).AsUniTask();
     }
 }
